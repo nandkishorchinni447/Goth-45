@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Brain Reactor: Arena Edition</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  :root { --blue: #2563eb; --light-blue: #38bdf8; --red: #ef4444; --dark: #020617; }
+  body { margin:0; font-family:'Segoe UI', sans-serif; background:var(--dark); color:white; display:flex; justify-content:center; align-items:center; min-height:100vh; overflow:hidden; transition: 0.5s; }
+  .container { width:90%; max-width:500px; text-align:center; position: relative; z-index: 10; }
+  .hidden { display:none !important; }
+  
+  /* Buttons & UI */
+  button { padding:12px 24px; margin:8px; font-size:16px; border:none; border-radius:12px; cursor:pointer; background:var(--blue); color:white; font-weight:bold; transition: 0.2s; }
+  button:hover { background:var(--light-blue); transform: scale(1.05); }
+  button:disabled { background: #1e293b; color: #64748b; cursor: not-allowed; transform: none; }
+  
+  .progress { height:8px; background: rgba(255,255,255,0.1); border-radius:6px; margin:15px 0; overflow: hidden; }
+  .bar { height:100%; width:100%; background:linear-gradient(90deg,var(--light-blue),#60a5fa); transition: width 0.05s linear; }
+  
+  .options { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:15px; }
+  .option-btn { padding:15px; border-radius:12px; background:#1e293b; color:white; font-size:18px; border: 1px solid #334155; }
+  
+  /* 1v1 Arena Styles */
+  .streak-active { box-shadow: 0 0 20px #fbbf24, 0 0 40px #f59e0b; border: 2px solid #fbbf24 !important; transition: 0.3s; }
+  .sabotage-glitch { animation: glitch 0.2s infinite; filter: hue-rotate(90deg) blur(1px); }
+  @keyframes glitch { 0% { transform: translate(0); } 20% { transform: translate(-5px, 5px); } 40% { transform: translate(-5px, -5px); } 60% { transform: translate(5px, 5px); } 80% { transform: translate(5px, -5px); } 100% { transform: translate(0); } }
+  
+  /* Matchmaking Styles */
+  .loader { border: 4px solid #1e293b; border-top: 4px solid var(--light-blue); border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 20px auto; }
+  @keyframes spin { 100% { transform: rotate(360deg); } }
+  .player-card { flex: 1; padding: 15px; background: rgba(255,255,255,0.05); border-radius: 12px; border: 1px solid #334155; }
+
+  /* States */
+  body.overload { background: radial-gradient(circle, #450a0a, #020617) !important; }
+  .shake { animation: shake 0.2s ease-in-out 2; }
+  @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  canvas { position:absolute; top:0; left:0; pointer-events:none; z-index: 1; }
+</style>
+</head>
+<body>
+
+<div class="container" id="homeScreen">
+  <h1 style="font-size:2.5rem; margin-bottom:10px;">🧠 Brain Reactor</h1>
+  <p id="rankSubtext">Newbie Spark</p>
+  <button id="soloBtn">Solo: Gain BP</button><br>
+  <button id="arenaBtn" disabled title="Unlock at 1000 BP">⚔️ Arena (Locked)</button>
+  <div style="margin-top:20px; color:#64748b;">Brain Points: <span id="bpDisplay">0</span></div>
+</div>
+
+<div class="container hidden" id="matchmakingScreen">
+  <div id="searching">
+    <div class="loader"></div>
+    <h3>SYNCING NEURAL CORES...</h3>
+  </div>
+  <div id="vsScreen" class="hidden">
+    <div style="display:flex; gap:15px; align-items:center;">
+      <div class="player-card">
+        <img id="p1Icon" src="spark.png" style="width:70px;">
+        <div id="p1Name">YOU</div>
+      </div>
+      <h1 style="color:var(--red)">VS</h1>
+      <div class="player-card">
+        <img id="p2Icon" src="focus.png" style="width:70px;">
+        <div id="p2Name">NEURAL_X</div>
+      </div>
+    </div>
+    <h2 id="cdText" style="margin-top:30px; font-size:3rem; color:var(--light-blue);">3</h2>
+  </div>
+</div>
+
+<div class="container hidden" id="gameScreen">
+  <div id="soloHeader">
+    <h2 id="statusLabel">STABLE</h2>
+    <div id="scoreText">Score: 0</div>
+  </div>
+
+  <div id="arenaHeader" class="hidden">
+    <div style="display:flex; gap:10px; align-items:center;">
+      <div style="flex:1; background:#1e293b; height:12px; border-radius:10px; overflow:hidden;">
+        <div id="p1Bar" style="width:0%; height:100%; background:var(--light-blue); transition:0.3s;"></div>
+      </div>
+      <div style="color:var(--red); font-weight:bold;">VS</div>
+      <div style="flex:1; background:#1e293b; height:12px; border-radius:10px; overflow:hidden;">
+        <div id="p2Bar" style="width:0%; height:100%; background:var(--red); transition:0.3s;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="progress"><div class="bar" id="progressBar"></div></div>
+  <div id="taskText" style="font-size:28px; font-weight:bold; margin:30px 0; min-height:80px;"></div>
+  <div class="options" id="optionsBox">
+    <button class="option-btn" id="opt1"></button>
+    <button class="option-btn" id="opt2"></button>
+    <button class="option-btn" id="opt3"></button>
+    <button class="option-btn" id="opt4"></button>
+  </div>
+</div>
+
+<div class="container hidden" id="winnerScreen">
+  <img id="rankLogo" src="" style="width:180px; margin-bottom:10px;">
+  <div id="winMsg" style="font-size:2rem; font-weight:bold;"></div>
+  <div id="winStats" style="margin:15px 0; color:#94a3b8;"></div>
+  <div id="arenaButtons" class="hidden">
+    <button onclick="startMatchmaking()">Rematch</button>
+    <button onclick="location.reload()">Home</button>
+  </div>
+  <button id="soloHomeBtn" class="hidden" onclick="location.reload()">Return Home</button>
+</div>
+
+<canvas id="particleCanvas"></canvas>
+
+<script>
+// --- CORE STATE ---
+let brainPoints = parseInt(localStorage.getItem('brainPoints')) || 0;
+let currentGameMode = "solo"; // "solo" or "arena"
+let p1Score = 0, p2Score = 0, soloScore = 0;
+let p1Streak = 0, roundCount = 0;
+let timer, taskStart, currentAns;
+const WIN_SCORE = 200;
+
+const homeScreen = document.getElementById('homeScreen');
+const gameScreen = document.getElementById('gameScreen');
+const matchmakingScreen = document.getElementById('matchmakingScreen');
+const winnerScreen = document.getElementById('winnerScreen');
+const progressBar = document.getElementById('progressBar');
+const taskText = document.getElementById('taskText');
+const canvas = document.getElementById('particleCanvas');
+const ctx = canvas.getContext('2d');
+
+// --- INIT ---
+updateHomeUI();
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+function updateHomeUI() {
+  document.getElementById('bpDisplay').textContent = brainPoints;
+  const rank = getRankData(brainPoints);
+  document.getElementById('rankSubtext').textContent = rank.name;
+  document.getElementById('rankSubtext').style.color = rank.color;
+  
+  if (brainPoints >= 1000) {
+    document.getElementById('arenaBtn').disabled = false;
+    document.getElementById('arenaBtn').classList.add('unlocked');
+  }
+}
+
+function getRankData(pts) {
+  if (pts >= 3000) return { name: "REACTOR", color: "#a855f7", file: "reactor.png" };
+  if (pts >= 2500) return { name: "APEX", color: "#eab308", file: "apex.png" };
+  if (pts >= 2000) return { name: "SYNAPSE", color: "#d946ef", file: "synapse.png" };
+  if (pts >= 1500) return { name: "PHOENIX", color: "#ef4444", file: "phoenix.png" };
+  if (pts >= 1000) return { name: "FOCUS", color: "#06b6d4", file: "focus.png" };
+  if (pts >= 500) return { name: "SURGE", color: "#3b82f6", file: "surge.png" };
+  return { name: "SPARK", color: "#f97316", file: "spark.png" };
+}
+
+// --- NAVIGATION ---
+document.getElementById('soloBtn').onclick = () => { currentGameMode = "solo"; startSolo(); };
+document.getElementById('arenaBtn').onclick = () => { currentGameMode = "arena"; startMatchmaking(); };
+
+// --- SOLO MODE ---
+function startSolo() {
+  homeScreen.classList.add('hidden');
+  gameScreen.classList.remove('hidden');
+  document.getElementById('soloHeader').classList.remove('hidden');
+  document.getElementById('arenaHeader').classList.add('hidden');
+  soloScore = 0; roundCount = 0;
+  nextTask();
+}
+
+// --- MATCHMAKING ---
+function startMatchmaking() {
+  homeScreen.classList.add('hidden');
+  winnerScreen.classList.add('hidden');
+  matchmakingScreen.classList.remove('hidden');
+  document.getElementById('searching').classList.remove('hidden');
+  document.getElementById('vsScreen').classList.add('hidden');
+  
+  setTimeout(() => {
+    document.getElementById('searching').classList.add('hidden');
+    document.getElementById('vsScreen').classList.remove('hidden');
+    
+    // Setup VS Info
+    document.getElementById('p1Icon').src = getRankData(brainPoints).file;
+    const oppBP = brainPoints + (Math.floor(Math.random()*150) - 75);
+    document.getElementById('p2Icon').src = getRankData(oppBP).file;
+    document.getElementById('p2Name').textContent = "REACTOR_" + Math.floor(Math.random()*999);
+
+    let cd = 3;
+    const interval = setInterval(() => {
+      document.getElementById('cdText').textContent = cd;
+      cd--;
+      if (cd < 0) { clearInterval(interval); startArenaMatch(); }
+    }, 800);
+  }, 2000);
+}
+
+function startArenaMatch() {
+  matchmakingScreen.classList.add('hidden');
+  gameScreen.classList.remove('hidden');
+  document.getElementById('soloHeader').classList.add('hidden');
+  document.getElementById('arenaHeader').classList.remove('hidden');
+  p1Score = 0; p2Score = 0; p1Streak = 0;
+  nextTask();
+}
+
+// --- TASK LOGIC ---
+function nextTask() {
+  taskText.classList.remove('sabotage-glitch');
+  roundCount++;
+  const isHard = roundCount > 5 || currentGameMode === "arena";
+  if (isHard && currentGameMode === "solo") document.body.classList.add('overload');
+
+  const type = Math.floor(Math.random()*3);
+  let q, ans, opts;
+
+  if (type == 0) {
+    const a = Math.floor(Math.random()*(isHard?50:12))+2;
+    const b = Math.floor(Math.random()*(isHard?50:12))+2;
+    q = `${a} + ${b}`; ans = a+b; opts = [ans, ans+2, ans-1, ans+5];
+  } else if (type == 1) {
+    const colors = isHard ? ["RED","BLUE","GREEN","YELLOW","PURPLE"] : ["RED","BLUE","GREEN"];
+    const t = colors[Math.floor(Math.random()*colors.length)];
+    const c = colors[Math.floor(Math.random()*colors.length)];
+    q = `<span style="color:${c.toLowerCase()}">${t}</span><br>Match?`;
+    ans = (t===c)?"YES":"NO"; opts = ["YES","NO"];
+  } else {
+    const arrows = ["⬆️","⬇️","⬅️","➡️"];
+    ans = arrows[Math.floor(Math.random()*4)];
+    q = `Tap ${ans}`; opts = arrows;
+  }
+
+  taskText.innerHTML = q;
+  currentAns = ans;
+  const shuffled = opts.sort(() => Math.random()-0.5);
+
+  [1,2,3,4].forEach((n, i) => {
+    const btn = document.getElementById('opt'+n);
+    if (shuffled[i]) {
+      btn.classList.remove('hidden');
+      btn.innerHTML = shuffled[i];
+      btn.onclick = () => handleInput(shuffled[i]);
+    } else btn.classList.add('hidden');
+  });
+
+  startTimer();
+}
+
+function startTimer() {
+  clearInterval(timer);
+  taskStart = Date.now();
+  timer = setInterval(() => {
+    let p = 1 - (Date.now()-taskStart)/3000;
+    progressBar.style.width = (p*100) + "%";
+    progressBar.style.background = p < 0.3 ? "var(--red)" : "linear-gradient(90deg,var(--light-blue),#60a5fa)";
+    if (p <= 0) { clearInterval(timer); fail(); }
+  }, 20);
+}
+
+function handleInput(sel) {
+  clearInterval(timer);
+  if (sel == currentAns) {
+    if (currentGameMode === "solo") {
+      soloScore += 10;
+      document.getElementById('scoreText').textContent = `Score: ${soloScore}`;
+      nextTask();
+    } else {
+      p1Score += 10; p1Streak++;
+      if (p1Streak >= 5) {
+        document.getElementById('p1Bar').parentElement.classList.add('streak-active');
+        // Simulated opponent Sabotage
+        setTimeout(() => taskText.classList.add('sabotage-glitch'), 100);
+      }
+      // AI opponent progress
+      if (Math.random() > 0.4) p2Score += 10;
+      updateArenaUI();
+    }
+  } else fail();
+}
+
+function updateArenaUI() {
+  document.getElementById('p1Bar').style.width = (p1Score/WIN_SCORE*100) + "%";
+  document.getElementById('p2Bar').style.width = (p2Score/WIN_SCORE*100) + "%";
+  if (p1Score >= WIN_SCORE) endMatch(true);
+  else if (p2Score >= WIN_SCORE) endMatch(false);
+  else nextTask();
+}
+
+function fail() {
+  gameScreen.classList.add('shake');
+  if (navigator.vibrate) navigator.vibrate(200);
+  p1Streak = 0;
+  if (currentGameMode === "arena") {
+    // Lockout penalty
+    document.getElementById('optionsBox').style.pointerEvents = "none";
+    document.getElementById('optionsBox').style.opacity = "0.5";
+    setTimeout(() => {
+      document.getElementById('optionsBox').style.pointerEvents = "auto";
+      document.getElementById('optionsBox').style.opacity = "1";
+      nextTask();
+    }, 1500);
+  } else {
+    setTimeout(endSolo, 500);
+  }
+}
+
+// --- ENDINGS ---
+function endSolo() {
+  gameScreen.classList.add('hidden');
+  winnerScreen.classList.remove('hidden');
+  document.getElementById('soloHomeBtn').classList.remove('hidden');
+  document.getElementById('arenaButtons').classList.add('hidden');
+  
+  if (brainPoints < 1000) {
+    brainPoints += soloScore;
+    localStorage.setItem('brainPoints', brainPoints);
+  }
+  
+  const rank = getRankData(brainPoints);
+  document.getElementById('rankLogo').src = rank.file;
+  document.getElementById('winMsg').textContent = rank.name;
+  document.getElementById('winStats').innerHTML = `Solo Score: ${soloScore}<br>New Total BP: ${brainPoints}`;
+  createParticles(100);
+}
+
+function endMatch(won) {
+  gameScreen.classList.add('hidden');
+  winnerScreen.classList.remove('hidden');
+  document.getElementById('arenaButtons').classList.remove('hidden');
+  document.getElementById('soloHomeBtn').classList.add('hidden');
+  
+  if (won) {
+    brainPoints += 25;
+    document.getElementById('winMsg').textContent = "VICTORY";
+    document.getElementById('winMsg').style.color = "var(--light-blue)";
+    createParticles(200);
+  } else {
+    brainPoints = Math.max(1000, brainPoints - 15);
+    document.getElementById('winMsg').textContent = "DEFEAT";
+    document.getElementById('winMsg').style.color = "var(--red)";
+  }
+  
+  localStorage.setItem('brainPoints', brainPoints);
+  document.getElementById('rankLogo').src = getRankData(brainPoints).file;
+  document.getElementById('winStats').textContent = `BP Adjusted: ${won?'+25':'-15'}`;
+}
+
+// --- PARTICLES ---
+function createParticles(n) {
+  let ps = [];
+  for(let i=0; i<n; i++) ps.push({x:canvas.width/2, y:canvas.height/2, vx:(Math.random()-0.5)*12, vy:(Math.random()-0.5)*12, c:`hsl(${Math.random()*360},70%,60%)`});
+  function a() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ps.forEach((p,i) => {
+      p.x+=p.vx; p.y+=p.vy; p.vy+=0.1;
+      ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,3,0,7); ctx.fill();
+      if(p.y > canvas.height) ps.splice(i,1);
+    });
+    if(ps.length > 0) requestAnimationFrame(a);
+  }
+  a();
+}
+</script>
+</body>
+</html>
+
